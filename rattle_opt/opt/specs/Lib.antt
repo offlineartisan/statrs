@@ -1,0 +1,330 @@
+-- Specifications and Regime C theorems for `statrs_opt` (Estrin tree binary64 polynomials,
+-- degrees 5..8).
+--
+-- Reuses `@rattle_dsp_proofs//dsp_core` (`Exp::poly5_estrin_q`, `ExpAlgebra::estrin5_eq_horner5_q`,
+-- `Near`, `Estimate`, `ErrorFloats`, `ErrorLinear`) and `statrs_base` (`poly5..8_horner_q`)
+-- with zero duplication and zero axioms.
+
+pub from Rattle.dsp_core.specs.Exp use poly5_estrin_q
+pub from Rattle.dsp_core.specs.Lemmas.ExpAlgebra use estrin5_eq_horner5_q
+from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, rat_inward, real, tiny
+from Rattle.dsp_core.specs.Lemmas.ErrorLinear use atom, follows, linear, ◌&◌, ◌≤±◌
+from Rattle.dsp_core.specs.Lemmas.Estimate use add as est_add, check, given, mul as est_mul
+from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-of-canon, Near-self, ulp
+pub from Rattle.statrs_base.specs use
+    clane_f64, lane_f64, poly5_horner64, poly5_horner_q, poly6_horner64, poly6_horner_q,
+    poly7_horner64, poly7_horner_q, poly8_horner64, poly8_horner_q
+from RattleFloats.Solve.Rat use alike, atom as rat_atom, ring
+from RattleFloats.Value use val
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Float use Float, binary64, canonicalize
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, whole, 𝟙, ◌*◌, ◌+◌, ◌≤◌
+from reals.Rational.Rat use ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- ============================================================================
+-- Exact IEEE-754 binary64 Estrin specifications (unfused `*` and `+`, no FMA)
+-- ============================================================================
+
+abbrev pub poly5_estrin64 : Float → Float → Float → Float → Float → Float → Float → Float
+poly5_estrin64 z c0 c1 c2 c3 c4 c5 =
+    let z2 = mul binary64 z z in
+    let z4 = mul binary64 z2 z2 in
+    let p0 = add binary64 c0 (mul binary64 z c1) in
+    let p1 = add binary64 c2 (mul binary64 z c3) in
+    let p2 = add binary64 c4 (mul binary64 z c5) in
+    let q0 = add binary64 p0 (mul binary64 z2 p1) in
+    add binary64 q0 (mul binary64 z4 p2)
+
+abbrev pub poly6_estrin64 : Float → Float → Float → Float → Float → Float → Float → Float → Float
+poly6_estrin64 z c0 c1 c2 c3 c4 c5 c6 =
+    let z2 = mul binary64 z z in
+    let z4 = mul binary64 z2 z2 in
+    let p0 = add binary64 c0 (mul binary64 z c1) in
+    let p1 = add binary64 c2 (mul binary64 z c3) in
+    let p2 = add binary64 c4 (mul binary64 z c5) in
+    let q0 = add binary64 p0 (mul binary64 z2 p1) in
+    let q1 = add binary64 p2 (mul binary64 z2 c6) in
+    add binary64 q0 (mul binary64 z4 q1)
+
+abbrev pub poly7_estrin64 :
+    Float → Float → Float → Float → Float → Float → Float → Float → Float → Float
+poly7_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7 =
+    let z2 = mul binary64 z z in
+    let z4 = mul binary64 z2 z2 in
+    let p0 = add binary64 c0 (mul binary64 z c1) in
+    let p1 = add binary64 c2 (mul binary64 z c3) in
+    let p2 = add binary64 c4 (mul binary64 z c5) in
+    let p3 = add binary64 c6 (mul binary64 z c7) in
+    let q0 = add binary64 p0 (mul binary64 z2 p1) in
+    let q1 = add binary64 p2 (mul binary64 z2 p3) in
+    add binary64 q0 (mul binary64 z4 q1)
+
+abbrev pub poly8_estrin64 :
+    Float → Float → Float → Float → Float → Float → Float → Float → Float → Float → Float
+poly8_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7 c8 =
+    let z2 = mul binary64 z z in
+    let z4 = mul binary64 z2 z2 in
+    let p0 = add binary64 c0 (mul binary64 z c1) in
+    let p1 = add binary64 c2 (mul binary64 z c3) in
+    let p2 = add binary64 c4 (mul binary64 z c5) in
+    let p3 = add binary64 c6 (mul binary64 z c7) in
+    let q0 = add binary64 p0 (mul binary64 z2 p1) in
+    let q1 = add binary64 p2 (mul binary64 z2 p3) in
+    let hi = add binary64 q1 (mul binary64 z4 c8) in
+    add binary64 q0 (mul binary64 z4 hi)
+
+-- ============================================================================
+-- Exact ℚ Estrin forms and algebraic equivalence (Estrin ≡ Horner over ℚ)
+-- ============================================================================
+
+abbrev pub poly6_estrin_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ
+poly6_estrin_q z c0 c1 c2 c3 c4 c5 c6 =
+    let z2 = z *ℚ z in
+    let z4 = z2 *ℚ z2 in
+    let p0 = c0 +ℚ z *ℚ c1 in
+    let p1 = c2 +ℚ z *ℚ c3 in
+    let p2 = c4 +ℚ z *ℚ c5 in
+    let q0 = p0 +ℚ z2 *ℚ p1 in
+    let q1 = p2 +ℚ z2 *ℚ c6 in
+    q0 +ℚ z4 *ℚ q1
+
+abbrev pub poly7_estrin_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ
+poly7_estrin_q z c0 c1 c2 c3 c4 c5 c6 c7 =
+    let z2 = z *ℚ z in
+    let z4 = z2 *ℚ z2 in
+    let p0 = c0 +ℚ z *ℚ c1 in
+    let p1 = c2 +ℚ z *ℚ c3 in
+    let p2 = c4 +ℚ z *ℚ c5 in
+    let p3 = c6 +ℚ z *ℚ c7 in
+    let q0 = p0 +ℚ z2 *ℚ p1 in
+    let q1 = p2 +ℚ z2 *ℚ p3 in
+    q0 +ℚ z4 *ℚ q1
+
+abbrev pub poly8_estrin_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ
+poly8_estrin_q z c0 c1 c2 c3 c4 c5 c6 c7 c8 =
+    let z2 = z *ℚ z in
+    let z4 = z2 *ℚ z2 in
+    let p0 = c0 +ℚ z *ℚ c1 in
+    let p1 = c2 +ℚ z *ℚ c3 in
+    let p2 = c4 +ℚ z *ℚ c5 in
+    let p3 = c6 +ℚ z *ℚ c7 in
+    let q0 = p0 +ℚ z2 *ℚ p1 in
+    let q1 = p2 +ℚ z2 *ℚ p3 in
+    let hi = q1 +ℚ z4 *ℚ c8 in
+    q0 +ℚ z4 *ℚ hi
+
+pub estrin6_eq_horner6_q : (z c0 c1 c2 c3 c4 c5 c6 : ℚ)
+    → poly6_estrin_q z c0 c1 c2 c3 c4 c5 c6 ≡ poly6_horner_q z c0 c1 c2 c3 c4 c5 c6
+estrin6_eq_horner6_q z c0 c1 c2 c3 c4 c5 c6 = ring (reify rat_atom) unfold alike in tt
+
+pub estrin7_eq_horner7_q : (z c0 c1 c2 c3 c4 c5 c6 c7 : ℚ)
+    → poly7_estrin_q z c0 c1 c2 c3 c4 c5 c6 c7 ≡ poly7_horner_q z c0 c1 c2 c3 c4 c5 c6 c7
+estrin7_eq_horner7_q z c0 c1 c2 c3 c4 c5 c6 c7 = ring (reify rat_atom) unfold alike in tt
+
+pub estrin8_eq_horner8_q : (z c0 c1 c2 c3 c4 c5 c6 c7 c8 : ℚ)
+    → poly8_estrin_q z c0 c1 c2 c3 c4 c5 c6 c7 c8 ≡ poly8_horner_q z c0 c1 c2 c3 c4 c5 c6 c7 c8
+estrin8_eq_horner8_q z c0 c1 c2 c3 c4 c5 c6 c7 c8 = ring (reify rat_atom) unfold alike in tt
+
+-- ============================================================================
+-- Exact ℝ Horner forms & Regime C forward error bounds via `Near` / `Estimate`
+-- (connecting Estrin binary64 directly to exact Horner over ℝ via `estrinN_eq_hornerN_q`)
+-- ============================================================================
+
+abbrev pub poly5_horner_r : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+poly5_horner_r z c0 c1 c2 c3 c4 c5 =
+    c0 + z * (c1 + z * (c2 + z * (c3 + z * (c4 + z * c5))))
+
+abbrev pub poly6_horner_r : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+poly6_horner_r z c0 c1 c2 c3 c4 c5 c6 =
+    c0 + z * (c1 + z * (c2 + z * (c3 + z * (c4 + z * (c5 + z * c6)))))
+
+abbrev pub poly7_horner_r : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+poly7_horner_r z c0 c1 c2 c3 c4 c5 c6 c7 =
+    c0 + z * (c1 + z * (c2 + z * (c3 + z * (c4 + z * (c5 + z * (c6 + z * c7))))))
+
+abbrev pub poly8_horner_r : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+poly8_horner_r z c0 c1 c2 c3 c4 c5 c6 c7 c8 =
+    c0 + z * (c1 + z * (c2 + z * (c3 + z * (c4 + z * (c5 + z * (c6 + z * (c7 + z * c8)))))))
+
+mod _ where
+  unfolding follows
+
+  pub poly5_estrin64_near :
+      (z c0 c1 c2 c3 c4 c5 : Float) (sc : ℝ)
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 8 * sc ≤ huge)
+      → Near (whole 6 * sc) (whole 32 * ulp binary64 * sc)
+          (poly5_estrin64 z c0 c1 c2 c3 c4 c5)
+          (poly5_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5))
+  poly5_estrin64_near z c0 c1 c2 c3 c4 c5 sc fz f0 f1 f2 f3 f4 f5 bz bc range =
+      let ez = given (Near-self 𝟙 z fz bz) in
+      let e0 = given (Near-self sc c0 f0 bc.0) in
+      let e1 = given (Near-self sc c1 f1 bc.1) in
+      let e2 = given (Near-self sc c2 f2 bc.2) in
+      let e3 = given (Near-self sc c3 f3 bc.3) in
+      let e4 = given (Near-self sc c4 f4 bc.4) in
+      let e5 = given (Near-self sc c5 f5 bc.5) in
+      let ez2 = est_mul binary64 ez ez in
+      let ez4 = est_mul binary64 ez2 ez2 in
+      let ep0 = est_add binary64 e0 (est_mul binary64 ez e1) in
+      let ep1 = est_add binary64 e2 (est_mul binary64 ez e3) in
+      let ep2 = est_add binary64 e4 (est_mul binary64 ez e5) in
+      let eq0 = est_add binary64 ep0 (est_mul binary64 ez2 ep1) in
+      let est = est_add binary64 eq0 (est_mul binary64 ez4 ep2) in
+      let h = check est (linear (bz & bc.0 & bc.1 & bc.2 & bc.3 & bc.4 & bc.5 & range) (reify atom)) in
+      let bridge =
+        simp rat_inward at (ap (rat {R = ℝ}) (estrin5_eq_horner5_q (val z) (val c0) (val c1) (val c2) (val c3) (val c4) (val c5))) in
+      subst (λ v. Near (whole 6 * sc) (whole 32 * ulp binary64 * sc) (poly5_estrin64 z c0 c1 c2 c3 c4 c5) v) bridge h
+
+  pub poly6_estrin64_near :
+      (z c0 c1 c2 c3 c4 c5 c6 : Float) (sc : ℝ)
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 9 * sc ≤ huge)
+      → Near (whole 7 * sc) (whole 42 * ulp binary64 * sc)
+          (poly6_estrin64 z c0 c1 c2 c3 c4 c5 c6)
+          (poly6_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6))
+  poly6_estrin64_near z c0 c1 c2 c3 c4 c5 c6 sc fz f0 f1 f2 f3 f4 f5 f6 bz bc range =
+      let ez = given (Near-self 𝟙 z fz bz) in
+      let e0 = given (Near-self sc c0 f0 bc.0) in
+      let e1 = given (Near-self sc c1 f1 bc.1) in
+      let e2 = given (Near-self sc c2 f2 bc.2) in
+      let e3 = given (Near-self sc c3 f3 bc.3) in
+      let e4 = given (Near-self sc c4 f4 bc.4) in
+      let e5 = given (Near-self sc c5 f5 bc.5) in
+      let e6 = given (Near-self sc c6 f6 bc.6) in
+      let ez2 = est_mul binary64 ez ez in
+      let ez4 = est_mul binary64 ez2 ez2 in
+      let ep0 = est_add binary64 e0 (est_mul binary64 ez e1) in
+      let ep1 = est_add binary64 e2 (est_mul binary64 ez e3) in
+      let ep2 = est_add binary64 e4 (est_mul binary64 ez e5) in
+      let eq0 = est_add binary64 ep0 (est_mul binary64 ez2 ep1) in
+      let eq1 = est_add binary64 ep2 (est_mul binary64 ez2 e6) in
+      let est = est_add binary64 eq0 (est_mul binary64 ez4 eq1) in
+      let h = check est (linear (bz & bc.0 & bc.1 & bc.2 & bc.3 & bc.4 & bc.5 & bc.6 & range) (reify atom)) in
+      let bridge =
+        simp rat_inward at (ap (rat {R = ℝ}) (estrin6_eq_horner6_q (val z) (val c0) (val c1) (val c2) (val c3) (val c4) (val c5) (val c6))) in
+      subst (λ v. Near (whole 7 * sc) (whole 42 * ulp binary64 * sc) (poly6_estrin64 z c0 c1 c2 c3 c4 c5 c6) v) bridge h
+
+  pub poly7_estrin64_near :
+      (z c0 c1 c2 c3 c4 c5 c6 c7 : Float) (sc : ℝ)
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6 → IsFinite c7
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc) × (real c7 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 10 * sc ≤ huge)
+      → Near (whole 8 * sc) (whole 53 * ulp binary64 * sc)
+          (poly7_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7)
+          (poly7_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6) (real c7))
+  poly7_estrin64_near z c0 c1 c2 c3 c4 c5 c6 c7 sc fz f0 f1 f2 f3 f4 f5 f6 f7 bz bc range =
+      let ez = given (Near-self 𝟙 z fz bz) in
+      let e0 = given (Near-self sc c0 f0 bc.0) in
+      let e1 = given (Near-self sc c1 f1 bc.1) in
+      let e2 = given (Near-self sc c2 f2 bc.2) in
+      let e3 = given (Near-self sc c3 f3 bc.3) in
+      let e4 = given (Near-self sc c4 f4 bc.4) in
+      let e5 = given (Near-self sc c5 f5 bc.5) in
+      let e6 = given (Near-self sc c6 f6 bc.6) in
+      let e7 = given (Near-self sc c7 f7 bc.7) in
+      let ez2 = est_mul binary64 ez ez in
+      let ez4 = est_mul binary64 ez2 ez2 in
+      let ep0 = est_add binary64 e0 (est_mul binary64 ez e1) in
+      let ep1 = est_add binary64 e2 (est_mul binary64 ez e3) in
+      let ep2 = est_add binary64 e4 (est_mul binary64 ez e5) in
+      let ep3 = est_add binary64 e6 (est_mul binary64 ez e7) in
+      let eq0 = est_add binary64 ep0 (est_mul binary64 ez2 ep1) in
+      let eq1 = est_add binary64 ep2 (est_mul binary64 ez2 ep3) in
+      let est = est_add binary64 eq0 (est_mul binary64 ez4 eq1) in
+      let h = check est (linear (bz & bc.0 & bc.1 & bc.2 & bc.3 & bc.4 & bc.5 & bc.6 & bc.7 & range) (reify atom)) in
+      let bridge =
+        simp rat_inward at (ap (rat {R = ℝ}) (estrin7_eq_horner7_q (val z) (val c0) (val c1) (val c2) (val c3) (val c4) (val c5) (val c6) (val c7))) in
+      subst (λ v. Near (whole 8 * sc) (whole 53 * ulp binary64 * sc) (poly7_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7) v) bridge h
+
+  pub poly8_estrin64_near :
+      (z c0 c1 c2 c3 c4 c5 c6 c7 c8 : Float) (sc : ℝ)
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6 → IsFinite c7 → IsFinite c8
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc) × (real c7 ≤± sc) × (real c8 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 11 * sc ≤ huge)
+      → Near (whole 9 * sc) (whole 68 * ulp binary64 * sc)
+          (poly8_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7 c8)
+          (poly8_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6) (real c7) (real c8))
+  poly8_estrin64_near z c0 c1 c2 c3 c4 c5 c6 c7 c8 sc fz f0 f1 f2 f3 f4 f5 f6 f7 f8 bz bc range =
+      let ez = given (Near-self 𝟙 z fz bz) in
+      let e0 = given (Near-self sc c0 f0 bc.0) in
+      let e1 = given (Near-self sc c1 f1 bc.1) in
+      let e2 = given (Near-self sc c2 f2 bc.2) in
+      let e3 = given (Near-self sc c3 f3 bc.3) in
+      let e4 = given (Near-self sc c4 f4 bc.4) in
+      let e5 = given (Near-self sc c5 f5 bc.5) in
+      let e6 = given (Near-self sc c6 f6 bc.6) in
+      let e7 = given (Near-self sc c7 f7 bc.7) in
+      let e8 = given (Near-self sc c8 f8 bc.8) in
+      let ez2 = est_mul binary64 ez ez in
+      let ez4 = est_mul binary64 ez2 ez2 in
+      let ep0 = est_add binary64 e0 (est_mul binary64 ez e1) in
+      let ep1 = est_add binary64 e2 (est_mul binary64 ez e3) in
+      let ep2 = est_add binary64 e4 (est_mul binary64 ez e5) in
+      let ep3 = est_add binary64 e6 (est_mul binary64 ez e7) in
+      let eq0 = est_add binary64 ep0 (est_mul binary64 ez2 ep1) in
+      let eq1 = est_add binary64 ep2 (est_mul binary64 ez2 ep3) in
+      let ehi = est_add binary64 eq1 (est_mul binary64 ez4 e8) in
+      let est = est_add binary64 eq0 (est_mul binary64 ez4 ehi) in
+      let h = check est (linear (bz & bc.0 & bc.1 & bc.2 & bc.3 & bc.4 & bc.5 & bc.6 & bc.7 & bc.8 & range) (reify atom)) in
+      let bridge =
+        simp rat_inward at (ap (rat {R = ℝ}) (estrin8_eq_horner8_q (val z) (val c0) (val c1) (val c2) (val c3) (val c4) (val c5) (val c6) (val c7) (val c8))) in
+      subst (λ v. Near (whole 9 * sc) (whole 68 * ulp binary64 * sc) (poly8_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7 c8) v) bridge h
+
+  -- Canonicalize bridges connecting `polyN_estrin_scalar`'s `ensures` directly to `Near`.
+  pub poly5_estrin64_canon_near :
+      (res z c0 c1 c2 c3 c4 c5 : Float) (sc : ℝ)
+      → canonicalize res ≡ poly5_estrin64 z c0 c1 c2 c3 c4 c5
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 8 * sc ≤ huge)
+      → Near (whole 6 * sc) (whole 32 * ulp binary64 * sc)
+          res (poly5_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5))
+  poly5_estrin64_canon_near res z c0 c1 c2 c3 c4 c5 sc eq fz f0 f1 f2 f3 f4 f5 bz bc range =
+      Near-of-canon eq (poly5_estrin64_near z c0 c1 c2 c3 c4 c5 sc fz f0 f1 f2 f3 f4 f5 bz bc range)
+
+  pub poly6_estrin64_canon_near :
+      (res z c0 c1 c2 c3 c4 c5 c6 : Float) (sc : ℝ)
+      → canonicalize res ≡ poly6_estrin64 z c0 c1 c2 c3 c4 c5 c6
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 9 * sc ≤ huge)
+      → Near (whole 7 * sc) (whole 42 * ulp binary64 * sc)
+          res (poly6_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6))
+  poly6_estrin64_canon_near res z c0 c1 c2 c3 c4 c5 c6 sc eq fz f0 f1 f2 f3 f4 f5 f6 bz bc range =
+      Near-of-canon eq (poly6_estrin64_near z c0 c1 c2 c3 c4 c5 c6 sc fz f0 f1 f2 f3 f4 f5 f6 bz bc range)
+
+  pub poly7_estrin64_canon_near :
+      (res z c0 c1 c2 c3 c4 c5 c6 c7 : Float) (sc : ℝ)
+      → canonicalize res ≡ poly7_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6 → IsFinite c7
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc) × (real c7 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 10 * sc ≤ huge)
+      → Near (whole 8 * sc) (whole 53 * ulp binary64 * sc)
+          res (poly7_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6) (real c7))
+  poly7_estrin64_canon_near res z c0 c1 c2 c3 c4 c5 c6 c7 sc eq fz f0 f1 f2 f3 f4 f5 f6 f7 bz bc range =
+      Near-of-canon eq (poly7_estrin64_near z c0 c1 c2 c3 c4 c5 c6 c7 sc fz f0 f1 f2 f3 f4 f5 f6 f7 bz bc range)
+
+  pub poly8_estrin64_canon_near :
+      (res z c0 c1 c2 c3 c4 c5 c6 c7 c8 : Float) (sc : ℝ)
+      → canonicalize res ≡ poly8_estrin64 z c0 c1 c2 c3 c4 c5 c6 c7 c8
+      → IsFinite z → IsFinite c0 → IsFinite c1 → IsFinite c2 → IsFinite c3 → IsFinite c4 → IsFinite c5 → IsFinite c6 → IsFinite c7 → IsFinite c8
+      → (real z ≤± 𝟙)
+      → (real c0 ≤± sc) × (real c1 ≤± sc) × (real c2 ≤± sc) × (real c3 ≤± sc) × (real c4 ≤± sc) × (real c5 ≤± sc) × (real c6 ≤± sc) × (real c7 ≤± sc) × (real c8 ≤± sc)
+      → (whole 2 * tiny ≤ sc) × (whole 11 * sc ≤ huge)
+      → Near (whole 9 * sc) (whole 68 * ulp binary64 * sc)
+          res (poly8_horner_r (real z) (real c0) (real c1) (real c2) (real c3) (real c4) (real c5) (real c6) (real c7) (real c8))
+  poly8_estrin64_canon_near res z c0 c1 c2 c3 c4 c5 c6 c7 c8 sc eq fz f0 f1 f2 f3 f4 f5 f6 f7 f8 bz bc range =
+      Near-of-canon eq (poly8_estrin64_near z c0 c1 c2 c3 c4 c5 c6 c7 c8 sc fz f0 f1 f2 f3 f4 f5 f6 f7 f8 bz bc range)

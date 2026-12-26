@@ -1,0 +1,261 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Proved scalar Horner binary64 polynomial evaluation (degrees 5..8),
+//! modeling `statrs::function::evaluate::polynomial` using `@rattle_dsp_proofs//dsp_core::{add64, mul64}`.
+
+use dsp_core::{add64, mul64};
+
+ghost { from RattleIeee.Float use canonicalize };
+
+#[inline(always)]
+pub fn poly5_horner_scalar(
+    z: f64,
+    c0: f64,
+    c1: f64,
+    c2: f64,
+    c3: f64,
+    c4: f64,
+    c5: f64,
+) -> f64
+    ensures { canonicalize result ≡ specs.poly5_horner64 z c0 c1 c2 c3 c4 c5 }
+{
+    let p4 = add64(mul64(c5, z), c4);
+    let p3 = add64(mul64(p4, z), c3);
+    let p2 = add64(mul64(p3, z), c2);
+    let p1 = add64(mul64(p2, z), c1);
+    add64(mul64(p1, z), c0)
+}
+
+#[inline(always)]
+pub fn poly6_horner_scalar(
+    z: f64,
+    c0: f64,
+    c1: f64,
+    c2: f64,
+    c3: f64,
+    c4: f64,
+    c5: f64,
+    c6: f64,
+) -> f64
+    ensures { canonicalize result ≡ specs.poly6_horner64 z c0 c1 c2 c3 c4 c5 c6 }
+{
+    let p5 = add64(mul64(c6, z), c5);
+    let p4 = add64(mul64(p5, z), c4);
+    let p3 = add64(mul64(p4, z), c3);
+    let p2 = add64(mul64(p3, z), c2);
+    let p1 = add64(mul64(p2, z), c1);
+    add64(mul64(p1, z), c0)
+}
+
+#[inline(always)]
+pub fn poly7_horner_scalar(
+    z: f64,
+    c0: f64,
+    c1: f64,
+    c2: f64,
+    c3: f64,
+    c4: f64,
+    c5: f64,
+    c6: f64,
+    c7: f64,
+) -> f64
+    ensures { canonicalize result ≡ specs.poly7_horner64 z c0 c1 c2 c3 c4 c5 c6 c7 }
+{
+    let p6 = add64(mul64(c7, z), c6);
+    let p5 = add64(mul64(p6, z), c5);
+    let p4 = add64(mul64(p5, z), c4);
+    let p3 = add64(mul64(p4, z), c3);
+    let p2 = add64(mul64(p3, z), c2);
+    let p1 = add64(mul64(p2, z), c1);
+    add64(mul64(p1, z), c0)
+}
+
+#[inline(always)]
+pub fn poly8_horner_scalar(
+    z: f64,
+    c0: f64,
+    c1: f64,
+    c2: f64,
+    c3: f64,
+    c4: f64,
+    c5: f64,
+    c6: f64,
+    c7: f64,
+    c8: f64,
+) -> f64
+    ensures { canonicalize result ≡ specs.poly8_horner64 z c0 c1 c2 c3 c4 c5 c6 c7 c8 }
+{
+    let p7 = add64(mul64(c8, z), c7);
+    let p6 = add64(mul64(p7, z), c6);
+    let p5 = add64(mul64(p6, z), c5);
+    let p4 = add64(mul64(p5, z), c4);
+    let p3 = add64(mul64(p4, z), c3);
+    let p2 = add64(mul64(p3, z), c2);
+    let p1 = add64(mul64(p2, z), c1);
+    add64(mul64(p1, z), c0)
+}
+
+pub fn poly5_horner_batch(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 6 }
+    requires { length zs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures lanes {
+        (k : ℕ) → k < length zs.now →
+            specs.clane_f64 out.new k
+            ≡ specs.poly5_horner64
+                (specs.lane_f64 zs.now k)
+                (specs.lane_f64 coeff.now 0)
+                (specs.lane_f64 coeff.now 1)
+                (specs.lane_f64 coeff.now 2)
+                (specs.lane_f64 coeff.now 3)
+                (specs.lane_f64 coeff.now 4)
+                (specs.lane_f64 coeff.now 5)
+    }
+{
+    let c0 = coeff[0];
+    let c1 = coeff[1];
+    let c2 = coeff[2];
+    let c3 = coeff[3];
+    let c4 = coeff[4];
+    let c5 = coeff[5];
+    let n = zs.len();
+    let mut i: usize = 0;
+    'scal: while i < n {
+        out[i] = poly5_horner_scalar(zs[i], c0, c1, c2, c3, c4, c5);
+        i += 1;
+    }
+}
+
+pub fn poly6_horner_batch(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 7 }
+    requires { length zs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures lanes {
+        (k : ℕ) → k < length zs.now →
+            specs.clane_f64 out.new k
+            ≡ specs.poly6_horner64
+                (specs.lane_f64 zs.now k)
+                (specs.lane_f64 coeff.now 0)
+                (specs.lane_f64 coeff.now 1)
+                (specs.lane_f64 coeff.now 2)
+                (specs.lane_f64 coeff.now 3)
+                (specs.lane_f64 coeff.now 4)
+                (specs.lane_f64 coeff.now 5)
+                (specs.lane_f64 coeff.now 6)
+    }
+{
+    let c0 = coeff[0];
+    let c1 = coeff[1];
+    let c2 = coeff[2];
+    let c3 = coeff[3];
+    let c4 = coeff[4];
+    let c5 = coeff[5];
+    let c6 = coeff[6];
+    let n = zs.len();
+    let mut i: usize = 0;
+    'scal: while i < n {
+        out[i] = poly6_horner_scalar(zs[i], c0, c1, c2, c3, c4, c5, c6);
+        i += 1;
+    }
+}
+
+pub fn poly7_horner_batch(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 8 }
+    requires { length zs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures lanes {
+        (k : ℕ) → k < length zs.now →
+            specs.clane_f64 out.new k
+            ≡ specs.poly7_horner64
+                (specs.lane_f64 zs.now k)
+                (specs.lane_f64 coeff.now 0)
+                (specs.lane_f64 coeff.now 1)
+                (specs.lane_f64 coeff.now 2)
+                (specs.lane_f64 coeff.now 3)
+                (specs.lane_f64 coeff.now 4)
+                (specs.lane_f64 coeff.now 5)
+                (specs.lane_f64 coeff.now 6)
+                (specs.lane_f64 coeff.now 7)
+    }
+{
+    let c0 = coeff[0];
+    let c1 = coeff[1];
+    let c2 = coeff[2];
+    let c3 = coeff[3];
+    let c4 = coeff[4];
+    let c5 = coeff[5];
+    let c6 = coeff[6];
+    let c7 = coeff[7];
+    let n = zs.len();
+    let mut i: usize = 0;
+    'scal: while i < n {
+        out[i] = poly7_horner_scalar(zs[i], c0, c1, c2, c3, c4, c5, c6, c7);
+        i += 1;
+    }
+}
+
+pub fn poly8_horner_batch(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 9 }
+    requires { length zs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures lanes {
+        (k : ℕ) → k < length zs.now →
+            specs.clane_f64 out.new k
+            ≡ specs.poly8_horner64
+                (specs.lane_f64 zs.now k)
+                (specs.lane_f64 coeff.now 0)
+                (specs.lane_f64 coeff.now 1)
+                (specs.lane_f64 coeff.now 2)
+                (specs.lane_f64 coeff.now 3)
+                (specs.lane_f64 coeff.now 4)
+                (specs.lane_f64 coeff.now 5)
+                (specs.lane_f64 coeff.now 6)
+                (specs.lane_f64 coeff.now 7)
+                (specs.lane_f64 coeff.now 8)
+    }
+{
+    let c0 = coeff[0];
+    let c1 = coeff[1];
+    let c2 = coeff[2];
+    let c3 = coeff[3];
+    let c4 = coeff[4];
+    let c5 = coeff[5];
+    let c6 = coeff[6];
+    let c7 = coeff[7];
+    let c8 = coeff[8];
+    let n = zs.len();
+    let mut i: usize = 0;
+    'scal: while i < n {
+        out[i] = poly8_horner_scalar(zs[i], c0, c1, c2, c3, c4, c5, c6, c7, c8);
+        i += 1;
+    }
+}
+
+#[test]
+fn test_statrs_base_horner()
+    panics_only_if { ⊤ }
+{
+    let c5: [f64; 6] = [-1350.0, 250.0, 8.0, -4.0, 100.0, 3.0];
+    let zs: [f64; 2] = [5.0, -5.0];
+    let mut out = [0.0_f64; 2];
+    poly5_horner_batch(&zs, &c5, &mut out);
+    assert_eq!(out[0].to_bits(), 71475.0_f64.to_bits());
+    assert_eq!(out[1].to_bits(), 51225.0_f64.to_bits());
+
+    let c6: [f64; 7] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    let z2: [f64; 2] = [2.0, -1.0];
+    poly6_horner_batch(&z2, &c6, &mut out);
+    assert_eq!(out[0].to_bits(), 127.0_f64.to_bits());
+    assert_eq!(out[1].to_bits(), 1.0_f64.to_bits());
+
+    let c7: [f64; 8] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    poly7_horner_batch(&z2, &c7, &mut out);
+    assert_eq!(out[0].to_bits(), 255.0_f64.to_bits());
+    assert_eq!(out[1].to_bits(), 0.0_f64.to_bits());
+
+    let c8: [f64; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    poly8_horner_batch(&z2, &c8, &mut out);
+    assert_eq!(out[0].to_bits(), 511.0_f64.to_bits());
+    assert_eq!(out[1].to_bits(), 1.0_f64.to_bits());
+}

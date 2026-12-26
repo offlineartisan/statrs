@@ -1,0 +1,89 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.statrs_base.crate.given use
+    poly5_horner_batch-given, poly6_horner_batch-given, poly7_horner_batch-given,
+    poly8_horner_batch-given
+from Rattle.statrs_base.specs use
+    clane_f64, lane_f64, poly5_horner64, poly6_horner64, poly7_horner64, poly8_horner64
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub poly5_horner_batch {𝓁} : poly5_horner_batch-given {𝓁, _}
+poly5_horner_batch = record {
+  scal = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ length now.args.out.old)
+      × ((k : ℕ) → k < now.i →
+          clane_f64 now.out.old k
+          ≡ poly5_horner64
+              (lane_f64 now.zs.now k)
+              (lane_f64 now.coeff.now 0)
+              (lane_f64 now.coeff.now 1)
+              (lane_f64 now.coeff.now 2)
+              (lane_f64 now.coeff.now 3)
+              (lane_f64 now.coeff.now 4)
+              (lane_f64 now.coeff.now 5));
+  scal-measure = λ now. now.n - now.i;
+}
+
+abbrev pub poly6_horner_batch {𝓁} : poly6_horner_batch-given {𝓁, _}
+poly6_horner_batch = record {
+  scal = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ length now.args.out.old)
+      × ((k : ℕ) → k < now.i →
+          clane_f64 now.out.old k
+          ≡ poly6_horner64
+              (lane_f64 now.zs.now k)
+              (lane_f64 now.coeff.now 0)
+              (lane_f64 now.coeff.now 1)
+              (lane_f64 now.coeff.now 2)
+              (lane_f64 now.coeff.now 3)
+              (lane_f64 now.coeff.now 4)
+              (lane_f64 now.coeff.now 5)
+              (lane_f64 now.coeff.now 6));
+  scal-measure = λ now. now.n - now.i;
+}
+
+abbrev pub poly7_horner_batch {𝓁} : poly7_horner_batch-given {𝓁, _}
+poly7_horner_batch = record {
+  scal = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ length now.args.out.old)
+      × ((k : ℕ) → k < now.i →
+          clane_f64 now.out.old k
+          ≡ poly7_horner64
+              (lane_f64 now.zs.now k)
+              (lane_f64 now.coeff.now 0)
+              (lane_f64 now.coeff.now 1)
+              (lane_f64 now.coeff.now 2)
+              (lane_f64 now.coeff.now 3)
+              (lane_f64 now.coeff.now 4)
+              (lane_f64 now.coeff.now 5)
+              (lane_f64 now.coeff.now 6)
+              (lane_f64 now.coeff.now 7));
+  scal-measure = λ now. now.n - now.i;
+}
+
+abbrev pub poly8_horner_batch {𝓁} : poly8_horner_batch-given {𝓁, _}
+poly8_horner_batch = record {
+  scal = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ length now.args.out.old)
+      × ((k : ℕ) → k < now.i →
+          clane_f64 now.out.old k
+          ≡ poly8_horner64
+              (lane_f64 now.zs.now k)
+              (lane_f64 now.coeff.now 0)
+              (lane_f64 now.coeff.now 1)
+              (lane_f64 now.coeff.now 2)
+              (lane_f64 now.coeff.now 3)
+              (lane_f64 now.coeff.now 4)
+              (lane_f64 now.coeff.now 5)
+              (lane_f64 now.coeff.now 6)
+              (lane_f64 now.coeff.now 7)
+              (lane_f64 now.coeff.now 8));
+  scal-measure = λ now. now.n - now.i;
+}

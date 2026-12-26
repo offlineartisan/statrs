@@ -1,0 +1,77 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge exporting proved `statrs_base` (Horner degree 5..8) and
+//! `statrs_opt` (Estrin tree degree 5..8) binary64 polynomial kernels.
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly5_base(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 6 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_base::poly5_horner_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly5_opt(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 6 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_opt::poly5_estrin_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly6_base(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 7 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_base::poly6_horner_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly6_opt(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 7 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_opt::poly6_estrin_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly7_base(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 8 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_base::poly7_horner_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly7_opt(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 8 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_opt::poly7_estrin_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly8_base(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 9 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_base::poly8_horner_batch(zs, coeff, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn statrs_rattle_poly8_opt(zs: &[f64], coeff: &[f64], out: &mut [f64])
+    requires { length coeff.now ≡ 9 }
+    requires { length zs.now ≡ length out.old }
+    ensures { length out.new ≡ length out.old }
+{
+    statrs_opt::poly8_estrin_batch(zs, coeff, out);
+}
