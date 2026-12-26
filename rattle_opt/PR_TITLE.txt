@@ -1,0 +1,1 @@
+perf(evaluate): use Estrin's scheme for polynomial evaluation

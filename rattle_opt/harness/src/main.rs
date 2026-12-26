@@ -306,52 +306,94 @@ fn median_ns_per_elem(mut f: impl FnMut() -> f64, elems: usize, rounds: usize) -
     times[times.len() / 2]
 }
 
+const COEFF_DEG15: [f64; 16] = [
+    1.25, -0.5, 0.75, -0.25, 0.125, -0.0625, 0.03125, -0.015625,
+    0.0078125, -0.00390625, 0.001953125, -0.0009765625, 0.00048828125,
+    -0.000244140625, 0.0001220703125, -0.00006103515625,
+];
+
+#[inline(never)]
+fn bench_constlen(zs: &[f64], coeff: &'static [f64], iters: usize) -> f64 {
+    let mut acc = 0.0;
+    for _ in 0..iters {
+        for &z in zs {
+            acc += evaluate::polynomial(z, coeff);
+        }
+    }
+    acc
+}
+
+macro_rules! bench_constlen_fixed {
+    ($fn_name:ident, $coeff:ident) => {
+        #[inline(never)]
+        fn $fn_name(zs: &[f64], iters: usize) -> f64 {
+            let mut acc = 0.0;
+            for _ in 0..iters {
+                for &z in zs {
+                    acc += evaluate::polynomial(z, &$coeff);
+                }
+            }
+            acc
+        }
+    };
+}
+
+macro_rules! bench_latency_fixed {
+    ($fn_name:ident, $coeff:ident) => {
+        #[inline(never)]
+        fn $fn_name(n: usize) -> f64 {
+            let mut z = 0.37_f64;
+            for _ in 0..n {
+                let y = evaluate::polynomial(z, &$coeff);
+                z = 0.25 + 0.001 * y;
+            }
+            z
+        }
+    };
+}
+
+bench_constlen_fixed!(constlen_poly5, COEFF_DEG5);
+bench_constlen_fixed!(constlen_poly6, COEFF_DEG6);
+bench_constlen_fixed!(constlen_poly7, COEFF_DEG7);
+bench_constlen_fixed!(constlen_poly8, COEFF_DEG8);
+bench_constlen_fixed!(constlen_poly9, COEFF_DEG9);
+bench_constlen_fixed!(constlen_poly10, COEFF_DEG10);
+bench_constlen_fixed!(constlen_poly15, COEFF_DEG15);
+
+bench_latency_fixed!(latency_poly5, COEFF_DEG5);
+bench_latency_fixed!(latency_poly6, COEFF_DEG6);
+bench_latency_fixed!(latency_poly7, COEFF_DEG7);
+bench_latency_fixed!(latency_poly8, COEFF_DEG8);
+bench_latency_fixed!(latency_poly9, COEFF_DEG9);
+bench_latency_fixed!(latency_poly10, COEFF_DEG10);
+bench_latency_fixed!(latency_poly15, COEFF_DEG15);
+
 fn run_bench(label: &str, rounds: usize) {
     let n = 4096usize;
     let iters = 256usize;
+    let lat_n = 262_144usize;
     let zs = make_zs(n);
     let mut out = vec![0.0_f64; n];
 
-    // Native evaluate::polynomial (dynamic slice + const-len)
-    let coeffs: [(&str, &[f64]); 6] = [
-        ("poly5", &COEFF_DEG5),
-        ("poly6", &COEFF_DEG6),
-        ("poly7", &COEFF_DEG7),
-        ("poly8", &COEFF_DEG8),
-        ("poly9", &COEFF_DEG9),
-        ("poly10", &COEFF_DEG10),
+    let fixed_cases: [(&str, &'static [f64], fn(&[f64], usize) -> f64, fn(usize) -> f64); 7] = [
+        ("poly5", &COEFF_DEG5, constlen_poly5, latency_poly5),
+        ("poly6", &COEFF_DEG6, constlen_poly6, latency_poly6),
+        ("poly7", &COEFF_DEG7, constlen_poly7, latency_poly7),
+        ("poly8", &COEFF_DEG8, constlen_poly8, latency_poly8),
+        ("poly9", &COEFF_DEG9, constlen_poly9, latency_poly9),
+        ("poly10", &COEFF_DEG10, constlen_poly10, latency_poly10),
+        ("poly15", &COEFF_DEG15, constlen_poly15, latency_poly15),
     ];
 
     println!("=== BENCH label={label} rounds={rounds} n={n} iters={iters} ===");
-    for (name, c) in coeffs {
+    for (name, c, f_const, f_lat) in fixed_cases {
         let c_slice = black_box(c);
-        let ns_dyn = median_ns_per_elem(
-            || {
-                let mut acc = 0.0;
-                for _ in 0..iters {
-                    for &z in &zs {
-                        acc += evaluate::polynomial(z, c_slice);
-                    }
-                }
-                acc
-            },
-            n * iters,
-            rounds,
+        let ns_dyn = median_ns_per_elem(|| bench_constlen(&zs, c_slice, iters), n * iters, rounds);
+        let ns_const = median_ns_per_elem(|| f_const(&zs, iters), n * iters, rounds);
+        let ns_lat = median_ns_per_elem(|| f_lat(lat_n), lat_n, rounds);
+        println!(
+            "native_{name}_dyn_ns={ns_dyn:.3} native_{name}_constlen_ns={ns_const:.3} native_{name}_latency_ns={ns_lat:.3}"
         );
-        let ns_inlined = median_ns_per_elem(
-            || {
-                let mut acc = 0.0;
-                for _ in 0..iters {
-                    for &z in &zs {
-                        acc += evaluate::polynomial(z, c);
-                    }
-                }
-                acc
-            },
-            n * iters,
-            rounds,
-        );
-        println!("native_{name}_dyn_ns={ns_dyn:.3} native_{name}_constlen_ns={ns_inlined:.3}");
     }
 
     // Rattle FFI batch arms (degrees 5..8)
@@ -404,8 +446,9 @@ fn run_bench(label: &str, rounds: usize) {
         println!("rattle_{name}_base_ns={ns_base:.3} rattle_{name}_opt_ns={ns_opt:.3}");
     }
 
-    // End-to-end statrs functions: erf, erfc, erf_inv, Normal::cdf, Normal::inverse_cdf
+    // End-to-end statrs functions: erf, erf_small, erf_pos, erfc, erf_inv, Normal::cdf, Normal::inverse_cdf
     let erf_xs: Vec<f64> = (0..n).map(|i| -4.0 + 8.0 * (i as f64) / ((n - 1) as f64)).collect();
+    let erf_pos_xs: Vec<f64> = (0..n).map(|i| 0.01 + 3.99 * (i as f64) / ((n - 1) as f64)).collect();
     let erf_small_xs: Vec<f64> = (0..n).map(|i| -0.49 + 0.98 * (i as f64) / ((n - 1) as f64)).collect();
     let erf_inv_xs: Vec<f64> = (0..n).map(|i| -0.999 + 1.998 * (i as f64) / ((n - 1) as f64)).collect();
     let probs: Vec<f64> = (0..n).map(|i| 0.001 + 0.998 * (i as f64) / ((n - 1) as f64)).collect();
@@ -416,6 +459,19 @@ fn run_bench(label: &str, rounds: usize) {
             let mut acc = 0.0;
             for _ in 0..64 {
                 for &x in &erf_xs {
+                    acc += erf::erf(x);
+                }
+            }
+            acc
+        },
+        n * 64,
+        rounds,
+    );
+    let ns_erf_pos = median_ns_per_elem(
+        || {
+            let mut acc = 0.0;
+            for _ in 0..64 {
+                for &x in &erf_pos_xs {
                     acc += erf::erf(x);
                 }
             }
@@ -491,7 +547,7 @@ fn run_bench(label: &str, rounds: usize) {
     );
 
     println!(
-        "e2e_erf_ns={ns_erf:.3} e2e_erf_small_ns={ns_erf_small:.3} e2e_erfc_ns={ns_erfc:.3} e2e_erf_inv_ns={ns_erf_inv:.3} e2e_normal_cdf_ns={ns_norm_cdf:.3} e2e_normal_icdf_ns={ns_norm_icdf:.3}"
+        "e2e_erf_ns={ns_erf:.3} e2e_erf_pos_ns={ns_erf_pos:.3} e2e_erf_small_ns={ns_erf_small:.3} e2e_erfc_ns={ns_erfc:.3} e2e_erf_inv_ns={ns_erf_inv:.3} e2e_normal_cdf_ns={ns_norm_cdf:.3} e2e_normal_icdf_ns={ns_norm_icdf:.3}"
     );
 }
 
