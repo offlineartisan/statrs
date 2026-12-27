@@ -12,6 +12,14 @@
 /// Returns 0 for a 0 length coefficient slice
 #[inline(always)]
 pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
+    // Keep Estrin power precomputation (z^2, z^4) strictly within the normal
+    // binary64 range so extreme finite inputs cannot spuriously overflow or
+    // underflow, and non-finite `z` matches Horner's behavior for all lengths.
+    let az = z.abs();
+    if !(1e-70..=1e70).contains(&az) && az != 0.0 {
+        return polynomial_horner(z, coeff);
+    }
+
     // Use Estrin's scheme for common low-degree slices (covering all rational
     // approximations in `function::erf`, lengths 4..=11) to break Horner's
     // serial multiply-add latency chain without requiring hardware FMA.
@@ -93,6 +101,12 @@ pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
     }
 }
 
+#[cold]
+#[inline(never)]
+fn polynomial_horner(z: f64, coeff: &[f64]) -> f64 {
+    coeff.iter().rev().fold(0_f64, |acc, &val| acc * z + val)
+}
+
 #[inline(never)]
 fn polynomial_long(z: f64, coeff: &[f64]) -> f64 {
     let z2 = z * z;
@@ -171,6 +185,38 @@ mod tests {
                     (got - expected).abs() <= tol,
                     "approx mismatch at len={len}, z={z}: got={got}, expected={expected}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn test_polynomial_extreme_and_non_finite_z_match_horner() {
+        let horner = |z: f64, coeff: &[f64]| {
+            coeff.iter().rev().fold(0_f64, |acc, &val| acc * z + val)
+        };
+
+        // Extreme finite z where naive z^2 / z^4 precomputation would overflow or underflow.
+        let c_hi = [1.0, 1.0, 1e-300];
+        assert_eq!(super::polynomial(1e200, &c_hi), horner(1e200, &c_hi));
+
+        let c_lo = [0.0, 0.0, 1e300];
+        assert_eq!(super::polynomial(1e-200, &c_lo), horner(1e-200, &c_lo));
+
+        let mut c_long = [0.0; 12];
+        c_long[0] = 1.0;
+        c_long[1] = 1.0;
+        c_long[2] = 1e-300;
+        assert_eq!(super::polynomial(1e100, &c_long), horner(1e100, &c_long));
+
+        // Non-finite z preserves Horner semantics for short slices as well.
+        for &z in &[f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(super::polynomial(z, &[]), 0.0);
+            assert!(super::polynomial(z, &[1.0]).is_nan());
+            let got2 = super::polynomial(z, &[1.0, 2.0]);
+            let exp2 = horner(z, &[1.0, 2.0]);
+            assert_eq!(got2.is_nan(), exp2.is_nan());
+            if !exp2.is_nan() {
+                assert_eq!(got2, exp2);
             }
         }
     }
