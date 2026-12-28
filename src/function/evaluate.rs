@@ -23,10 +23,10 @@ pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
     // Use Estrin's scheme for common low-degree slices (covering all rational
     // approximations in `function::erf`, lengths 4..=11) to break Horner's
     // serial multiply-add latency chain without requiring hardware FMA.
-    match coeff {
-        [] => 0.0,
-        &[c0] => c0,
-        &[c0, c1] => c0 + z * c1,
+    let res = match coeff {
+        [] => return 0.0,
+        &[c0] => return c0,
+        &[c0, c1] => return c0 + z * c1,
         &[c0, c1, c2] => (c0 + z * c1) + (z * z) * c2,
         &[c0, c1, c2, c3] => (c0 + z * c1) + (z * z) * (c2 + z * c3),
         &[c0, c1, c2, c3, c4] => {
@@ -97,8 +97,15 @@ pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
             let q2 = (c8 + z * c9) + z2 * c10;
             q0 + z4 * (q1 + z4 * q2)
         }
-        _ => polynomial_long(z, coeff),
+        _ => return polynomial_long(z, coeff),
+    };
+
+    // Retry with Horner if Estrin's regrouping overflowed intermediate
+    // coefficient arithmetic to a non-finite value.
+    if !res.is_finite() {
+        return polynomial_horner(z, coeff);
     }
+    res
 }
 
 #[cold]
@@ -116,6 +123,9 @@ fn polynomial_long(z: f64, coeff: &[f64]) -> f64 {
     for &[c0, c1, c2, c3] in chunks.iter().rev() {
         let block = (c0 + z * c1) + z2 * (c2 + z * c3);
         acc = acc * z4 + block;
+    }
+    if !acc.is_finite() {
+        return polynomial_horner(z, coeff);
     }
     acc
 }
@@ -180,7 +190,7 @@ mod tests {
             for &z in &[-0.9, -0.37, 0.13, 0.73, 1.41] {
                 let got = super::polynomial(z, c);
                 let expected = horner(z, c);
-                let tol = 1e-13 * (1.0 + expected.abs());
+                let tol = 4.0 * f64::EPSILON * expected.abs().max(1.0);
                 assert!(
                     (got - expected).abs() <= tol,
                     "approx mismatch at len={len}, z={z}: got={got}, expected={expected}"
@@ -219,5 +229,49 @@ mod tests {
                 assert_eq!(got2, exp2);
             }
         }
+    }
+
+    #[test]
+    fn test_polynomial_coefficient_overflow_falls_back_to_horner() {
+        let horner = |z: f64, coeff: &[f64]| {
+            coeff.iter().rev().fold(0_f64, |acc, &val| acc * z + val)
+        };
+
+        // At z = 1.0, Estrin evaluates c0 + z * c1 = 2e308 -> inf even though
+        // Horner cancels c1 + c2 first and stays finite (1e308). Zero-padding
+        // exercises every inline Estrin arm (3..=11) and `polynomial_long` (12..=16).
+        let mut padded = [0.0; 16];
+        padded[0] = 1e308;
+        padded[1] = 1e308;
+        padded[2] = -1e308;
+        for len in 3..=padded.len() {
+            let c = &padded[..len];
+            assert_eq!(
+                super::polynomial(1.0, c),
+                1e308,
+                "overflow fallback mismatch at len={len}"
+            );
+            assert_eq!(super::polynomial(1.0, c), horner(1.0, c));
+        }
+        assert_eq!(super::polynomial(0.5, &padded[..3]), 1.25e308);
+
+        // Overflow inside a higher Estrin block / later `polynomial_long` chunk.
+        let mut shifted = [0.0; 16];
+        shifted[4] = 1e308;
+        shifted[5] = 1e308;
+        shifted[6] = -1e308;
+        for &len in &[7, 8, 11, 12, 16] {
+            let c = &shifted[..len];
+            assert_eq!(super::polynomial(1.0, c), horner(1.0, c));
+        }
+
+        // Opposite-sign Estrin overflows that would cancel to NaN without fallback.
+        let c_neg_inf = [1e308, 1e308, -1e308, -1e308];
+        assert_eq!(
+            super::polynomial(1.0, &c_neg_inf),
+            horner(1.0, &c_neg_inf)
+        );
+        let c_zero = [0.0, 1e308, -1e307];
+        assert_eq!(super::polynomial(10.0, &c_zero), horner(10.0, &c_zero));
     }
 }
