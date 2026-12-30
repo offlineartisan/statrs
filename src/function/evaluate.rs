@@ -1,22 +1,23 @@
 //! Provides functions that don't have a numerical solution and must
 //! be solved computationally (e.g. evaluation of a polynomial)
 
-/// Evaluates a polynomial at `z` where `coeff` are the coefficients
-/// to a polynomial of order `k` where `k` is the length of `coeff` and the
-/// coefficient
-/// to the `k`th power is the `k`th element in coeff. E.g. [3,-1,2] equates to
-/// `2z^2 - z + 3`
+/// Evaluates a polynomial at `z` with coefficients in ascending order of degree.
+/// For example, `[3.0, -1.0, 2.0]` represents `3 - z + 2z^2`.
 ///
 /// # Remarks
 ///
-/// Returns 0 for a 0 length coefficient slice
+/// Returns `0.0` for an empty coefficient slice.
+///
+/// Estrin's scheme groups terms differently from Horner's method. When large
+/// terms nearly cancel, the two results can differ greatly in relative terms.
+/// For example, at `z = 1.0` with `[1.0, 1e16, -1e16]`, Estrin's scheme
+/// gives `0.0` and Horner's method gives `1.0`.
 #[inline(always)]
 pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
-    // Keep Estrin power precomputation (z^2, z^4) strictly within the normal
-    // binary64 range so extreme finite inputs cannot spuriously overflow or
-    // underflow, and non-finite `z` matches Horner's behavior for all lengths.
+    // Only Estrin's scheme needs the range check to keep nonzero z^2 and z^4
+    // within the normal binary64 range.
     let az = z.abs();
-    if !(1e-70..=1e70).contains(&az) && az != 0.0 {
+    if coeff.len() > 2 && !(1e-70..=1e70).contains(&az) && az != 0.0 {
         return polynomial_horner(z, coeff);
     }
 
@@ -25,8 +26,9 @@ pub fn polynomial(z: f64, coeff: &[f64]) -> f64 {
     // serial multiply-add latency chain without requiring hardware FMA.
     let res = match coeff {
         [] => return 0.0,
-        &[c0] => return c0,
-        &[c0, c1] => return c0 + z * c1,
+        // Keep Horner's initial 0.0 * z for signed zeros and non-finite z.
+        &[c0] => return 0.0 * z + c0,
+        &[c0, c1] => return (0.0 * z + c1) * z + c0,
         &[c0, c1, c2] => (c0 + z * c1) + (z * z) * c2,
         &[c0, c1, c2, c3] => (c0 + z * c1) + (z * z) * (c2 + z * c3),
         &[c0, c1, c2, c3, c4] => {
@@ -168,6 +170,19 @@ mod tests {
     }
 
     #[test]
+    fn test_polynomial_signed_zero_matches_horner() {
+        for z in [2.0, -2.0, 0.0, -0.0] {
+            for coeff in [&[-0.0][..], &[-0.0, -0.0], &[-0.0, 0.0]] {
+                assert_eq!(
+                    super::polynomial(z, coeff).to_bits(),
+                    super::polynomial_horner(z, coeff).to_bits(),
+                    "z={z}, coeff={coeff:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_polynomial_degrees_match_horner() {
         let horner = |z: f64, coeff: &[f64]| {
             coeff.iter().rev().fold(0_f64, |acc, &val| acc * z + val)
@@ -186,7 +201,7 @@ mod tests {
                     "exact mismatch at len={len}, z={z}"
                 );
             }
-            // Non-dyadic inputs stay within a few ULPs of Horner.
+            // Compare with Horner on these non-dyadic sample points.
             for &z in &[-0.9, -0.37, 0.13, 0.73, 1.41] {
                 let got = super::polynomial(z, c);
                 let expected = horner(z, c);
